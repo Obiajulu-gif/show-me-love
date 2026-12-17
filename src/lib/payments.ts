@@ -3,7 +3,7 @@ import type { JSONValue, TransactionSql } from "postgres";
 import { db } from "./db";
 import { creditGroup } from "./groups";
 import { addEntry } from "./ledger";
-import { feeUsdt, toMicro } from "./money";
+import { feeUsdt, fromMicro, toMicro } from "./money";
 import { notifyAdmins, settleSendEvent } from "./withdrawals";
 import type { RasEvent } from "./webhookCrypto";
 
@@ -20,7 +20,7 @@ function positiveUsdt(v: unknown): string | null {
 }
 
 /** Event record and money movement share one transaction: any failure rolls both back, so a retry is never "duplicate". */
-export async function handleRasEvent(event: RasEvent): Promise<Outcome> {
+export async function handleRasEvent(event: RasEvent, opts?: { paidDirect?: boolean }): Promise<Outcome> {
   if (typeof event.event_id !== "string" || !event.event_id) return { handled: false, reason: "unknown_event" };
   const type = event.event_type;
   return db().begin(async (tx): Promise<Outcome> => {
@@ -56,6 +56,8 @@ export async function handleRasEvent(event: RasEvent): Promise<Outcome> {
     else {
       await addEntry(tx, { creatorId: p.creator_id, kind: "credit", amountUsdt: received, ref: `pay:${ref}` });
       await addEntry(tx, { creatorId: p.creator_id, kind: "fee", amountUsdt: `-${feeUsdt(received)}`, ref: `fee:${ref}` });
+      // The tips contract already sent the creator their share, so it must not also be withdrawable here.
+      if (opts?.paidDirect) await addEntry(tx, { creatorId: p.creator_id, kind: "payout", amountUsdt: `-${fromMicro(toMicro(received) - toMicro(feeUsdt(received)))}`, ref: `stellar:${ref}` });
     }
     return { handled: true };
   });

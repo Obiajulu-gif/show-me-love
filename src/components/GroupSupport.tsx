@@ -4,6 +4,7 @@ import { SuccessMark } from "@/components/ui/SuccessMark";
 import { useCallback, useEffect, useState } from "react";
 
 import { parseUsernames } from "@/lib/groupNames";
+import { PayStep, type Payable } from "./PayStep";
 import { Button } from "./ui/Button";
 import { Card } from "./ui/Card";
 import { Tabs } from "./ui/Tabs";
@@ -63,6 +64,7 @@ export function GroupSupport({ history, thanks, canSimulate }: { history: Hist[]
   const [isPublic, setIsPublic] = useState(true);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [due, setDue] = useState<Payable | null>(null);
 
   async function add() {
     setErr("");
@@ -90,6 +92,7 @@ export function GroupSupport({ history, thanks, canSimulate }: { history: Hist[]
     const j = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) return setErr(j.error ?? "Something went wrong. Try again.");
+    if (j.stellar) return setDue(j);
     window.location.href = j.url;
   }
 
@@ -101,7 +104,7 @@ export function GroupSupport({ history, thanks, canSimulate }: { history: Hist[]
       </div>
       {thanks && <ThanksPanel thanks={thanks} canSimulate={canSimulate} />}
       <Tabs label="Group support" value={tab} onChange={setTab} tabs={[{ id: "add", label: "Add support" }, { id: "history", label: "History" }]} />
-      {tab === "history" ? (
+      {due ? <PayStep pay={due} thanksUrl={`/dashboard/group?ref=${due.ref}&thanks=1`} onBack={() => setDue(null)} /> : tab === "history" ? (
         history.length === 0 ? <Card className="text-center text-sm text-muted">No group payments yet.</Card> : (
           <ul className="space-y-3">
             {history.map((h) => (

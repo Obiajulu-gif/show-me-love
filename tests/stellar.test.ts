@@ -23,3 +23,16 @@ describe("stellar", () => {
     expect(matchStellar({ ...tx, successful: false }, [op], s)).toBeNull();
   });
 });
+
+describe("stellar contract path", () => {
+  const ADDR = "GDQP2KPQGKIHYJGXNUIYOMHARUARCA7DJT5FO2FFOOKY3B2WSQHG4W37";
+  it("is offered only with a contract id and a creator address", () => {
+    process.env.STELLAR_RECEIVER = ADDR;
+    delete process.env.STELLAR_CONTRACT_ID;
+    expect(stellarPay("X", "1", ADDR)!.contract).toBeUndefined();
+    process.env.STELLAR_CONTRACT_ID = "CTEST";
+    expect(stellarPay("X", "1")!.contract).toBeUndefined();
+    expect(stellarPay("X", "1", ADDR)!.contract).toMatchObject({ id: "CTEST", creator: ADDR });
+    delete process.env.STELLAR_CONTRACT_ID;
+  });
+});

@@ -3,6 +3,8 @@ import { useState } from "react";
 
 import { formatMoney, type GoalCurrency } from "@/lib/goalFormat";
 
+import { PayStep, type Payable } from "./PayStep";
+
 const field = "w-full rounded-xl border border-line bg-surface-2 px-3 py-2 text-sm";
 
 export function GoalContribute({ goalId, currency, suggested, paused }: { goalId: string; currency: GoalCurrency; suggested: number; paused: boolean }) {
@@ -10,6 +12,7 @@ export function GoalContribute({ goalId, currency, suggested, paused }: { goalId
   const [f, setF] = useState({ name: "", email: "", message: "", isPublic: true });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [pay, setPay] = useState<Payable | null>(null);
   const set = (k: "name" | "email" | "message") => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const n = Number(amount);
 
@@ -19,11 +22,14 @@ export function GoalContribute({ goalId, currency, suggested, paused }: { goalId
     try {
       const r = await fetch(`/api/goals/${goalId}/checkout`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ amount: n, ...f }) });
       const j = await r.json().catch(() => ({}));
+      if (r.ok && j.url && (j.wallet || j.stellar)) { setPay(j); setBusy(false); return; }
       if (r.ok && j.url) { window.location.assign(j.url); return; }
       setErr(j.error ?? "Something went wrong. Please try again.");
     } catch { setErr("Couldn't reach the server. Please try again."); }
     setBusy(false);
   }
+
+  if (pay) return <PayStep pay={pay} thanksUrl={`${window.location.pathname}?ref=${pay.ref}&thanks=1`} onBack={() => setPay(null)} />;
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-[18px] border border-line bg-surface p-4">
@@ -39,7 +45,7 @@ export function GoalContribute({ goalId, currency, suggested, paused }: { goalId
           {paused ? "Goal paused" : busy ? "One moment..." : `Contribute ${Number.isFinite(n) && n > 0 ? formatMoney(currency, n) : ""}`.trim()}
         </button>
         {currency === "USD" && <p className="text-center text-xs text-muted">You pay in naira at today&apos;s rate; the goal counts dollars.</p>}
-        <p className="text-center text-xs text-muted">Paid securely in USDT via Roqqu</p>
+        <p className="text-center text-xs text-muted">Pay in USDC on Stellar, or USDT via Roqqu</p>
         {err && <p role="alert" className="text-sm text-danger">{err}</p>}
       </fieldset>
     </form>

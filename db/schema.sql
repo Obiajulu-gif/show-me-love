@@ -267,3 +267,6 @@ update treat_catalog set category = 'drink', emoji = '🥤'
 update treat_catalog set image = '/treats/' || coalesce(parent_id, id) || '.webp'
   where image like '/treats/%.svg' and coalesce(parent_id, id) in
     ('malt','zobo','suya','jollof','coffee','glucose-d','ribena','lucozade','chapman','trophy');
+
+-- Creator's own Stellar account: tips through the Soroban contract go straight to it.
+alter table creators add column if not exists stellar_address text;

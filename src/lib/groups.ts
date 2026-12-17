@@ -6,6 +6,7 @@ import { parseUsernames } from "./groupNames";
 import { addEntry } from "./ledger";
 import { feeUsdt, ngnToUsdt, splitAmount, toMicro } from "./money";
 import { getRate } from "./rates";
+import { stellarPay, type StellarPay } from "./stellar";
 import { resolveUsername } from "./usernames";
 
 /** Safe to show to the payer. */
@@ -56,7 +57,7 @@ function minor(v: unknown, currency: Currency, label: string): bigint {
 }
 const fixed2 = (cents: bigint) => `${cents / 100n}.${(cents % 100n).toString().padStart(2, "0")}`;
 
-export async function startGroupCheckout(payerUserId: string, i: GroupInput, origin?: string): Promise<{ ref: string; url: string }> {
+export async function startGroupCheckout(payerUserId: string, i: GroupInput, origin?: string): Promise<{ ref: string; url: string; stellar?: StellarPay | null }> {
   if (!Array.isArray(i.usernames) || i.usernames.length > MAX_RAW) throw new GroupError(COUNT);
   if (i.currency !== "NGN" && i.currency !== "USD") throw new GroupError("Currency must be NGN or USD.");
   if (typeof i.isPublic !== "boolean") throw new GroupError("Something went wrong with that form. Please reload.");
@@ -123,7 +124,9 @@ export async function startGroupCheckout(payerUserId: string, i: GroupInput, ori
   });
 
   const base = (origin ?? process.env.PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-  return attachLink(ref, { amountNgn, name: "Supporter", email, base, successPath: `/dashboard/group?ref=${ref}&thanks=1`, cancelPath: "/dashboard/group" });
+  const co = await attachLink(ref, { amountNgn, name: "Supporter", email, base, successPath: `/dashboard/group?ref=${ref}&thanks=1`, cancelPath: "/dashboard/group" });
+  // A group has several creators, so it pays the platform account with a memo and the ledger does the split.
+  return { ...co, stellar: stellarPay(ref, usdt) };
 }
 
 /** Integer weights per creator in stored order: equal for an even split, else the shares in minor units. */

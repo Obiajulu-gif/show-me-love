@@ -6,6 +6,7 @@ import { expireIfStale } from "./payments";
 import { createPaymentLink } from "./ras";
 import { getRate } from "./rates";
 import { stellarPay, type StellarPay } from "./stellar";
+import { getStellarAddress } from "./stellarAddress";
 import { walletPay, type WalletPay } from "./walletPay";
 
 /** Safe to show to the supporter. */
@@ -76,7 +77,7 @@ export async function startCheckout(i: CheckoutInput): Promise<Checkout> {
     amountNgn: n, amountUsdt: usdt, name, email, base, successPath: `${i.successPath}?ref=${ref}${tail}`,
     cancelPath: goalId ? i.successPath : i.successPath.replace(/\/thanks$/, ""),
   });
-  return { ...co, stellar: stellarPay(ref, usdt) };
+  return { ...co, stellar: stellarPay(ref, usdt, await getStellarAddress(creatorId!)) };
 }
 
 /** Creates the RAS link for a pending payment and stores it; a failure marks the payment failed. */

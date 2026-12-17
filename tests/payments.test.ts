@@ -188,3 +188,11 @@ test("ledger failure rolls back the event record; retry credits exactly once", a
   expect(await balance(ada)).toBe("0.950000");
   expect(await handleRasEvent(e)).toEqual({ handled: false, reason: "duplicate" });
 });
+
+test("a payment made straight to the creator counts as received but is not withdrawable again", async () => {
+  const ref = await pay();
+  await handleRasEvent(ev(ref), { paidDirect: true });
+  expect(await status(ref)).toBe("successful");
+  expect(await totalReceived(ada)).toBe("1.000000");
+  expect(await balance(ada)).toBe("0.000000");
+});

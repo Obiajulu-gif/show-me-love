@@ -13,7 +13,7 @@ export function StellarPay({ pay, payRef, thanksUrl }: { pay: Pay; payRef: strin
   const [hash, setHash] = useState<string | null>(null);
   const [manual, setManual] = useState("");
 
-  async function confirm(h: string) {
+  async function confirm(h?: string) {
     setStep("Checking the payment on Stellar"); setErr(null);
     for (let i = 0; i < 6; i++) {
       const r = await fetch("/api/stellar/confirm", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref: payRef, hash: h }) }).catch(() => null);
@@ -42,6 +42,7 @@ export function StellarPay({ pay, payRef, thanksUrl }: { pay: Pay; payRef: strin
       const tx = new sdk.TransactionBuilder(source, { fee: sdk.BASE_FEE, networkPassphrase: pay.passphrase })
         .addOperation(sdk.Operation.payment({ destination: pay.address, asset: usdc, amount: Number(pay.amount).toFixed(7) }))
         .addMemo(sdk.Memo.text(pay.memo)).setTimeout(180).build();
+      if (pay.contract) return await viaContract(sdk, fr, pay.contract, acc.address);
       setStep("Confirm the transfer in Freighter");
       const signed = await fr.signTransaction(tx.toXDR(), { networkPassphrase: pay.passphrase, address: acc.address });
       if (signed.error) throw new Error(signed.error.message ?? "denied");
@@ -56,13 +57,32 @@ export function StellarPay({ pay, payRef, thanksUrl }: { pay: Pay; payRef: strin
     }
   }
 
+  /** Calls the tips contract: the creator gets their share in this same transaction. */
+  async function viaContract(sdk: typeof import("@stellar/stellar-sdk"), fr: typeof import("@stellar/freighter-api"), c: NonNullable<Pay["contract"]>, from: string) {
+    const rpc = new sdk.rpc.Server(c.rpc);
+    const [w, f = ""] = pay.amount.split(".");
+    const stroops = BigInt(w) * BigInt(10_000_000) + BigInt((f + "0000000").slice(0, 7));
+    const tx = new sdk.TransactionBuilder(await rpc.getAccount(from), { fee: sdk.BASE_FEE, networkPassphrase: pay.passphrase })
+      .addOperation(new sdk.Contract(c.id).call("tip", new sdk.Address(from).toScVal(), new sdk.Address(c.creator).toScVal(), sdk.nativeToScVal(stroops, { type: "i128" }), sdk.nativeToScVal(pay.memo, { type: "string" })))
+      .setTimeout(180).build();
+    setStep("Confirm the payment in Freighter");
+    const signed = await fr.signTransaction((await rpc.prepareTransaction(tx)).toXDR(), { networkPassphrase: pay.passphrase, address: from });
+    if (signed.error) throw new Error(signed.error.message ?? "denied");
+    setStep("Sending to Stellar");
+    const sent = await rpc.sendTransaction(sdk.TransactionBuilder.fromXDR(signed.signedTxXdr, pay.passphrase));
+    if (sent.status === "ERROR") throw new Error("rejected by the network");
+    setHash(sent.hash);
+    await rpc.pollTransaction(sent.hash, { attempts: 15 });
+    await confirm();
+  }
+
   const busy = !!step;
   return (
     <div className="space-y-4 motion-safe:animate-dialog-in">
       <div className="rounded-xl border border-line bg-surface-2 px-4 py-3">
         <p className="text-sm text-muted">You send</p>
         <p className="data mt-0.5 text-2xl font-medium text-green">{pay.amount} USDC</p>
-        <p className="mt-1 text-xs text-muted">On Stellar {pay.network}. The fee is a fraction of a cent and it settles in about five seconds.</p>
+        <p className="mt-1 text-xs text-muted">On Stellar {pay.network}. {pay.contract ? "With Freighter it goes straight to the creator's own wallet, through a Soroban contract." : "The fee is a fraction of a cent and it settles in about five seconds."}</p>
       </div>
       <button type="button" disabled={busy} onClick={freighter} className={buttonClass("primary", "w-full")}>
         {busy ? <Loader2 size={16} className="motion-safe:animate-spin" aria-hidden /> : <Rocket size={16} aria-hidden />}Pay with Freighter
